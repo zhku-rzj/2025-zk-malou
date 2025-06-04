@@ -12,8 +12,8 @@ data_transform = transforms.Compose([
 ])
 
 # 加载数据集（需替换为你的数据集路径）
-train_dataset = datasets.ImageFolder(root='F:/malou/monkey/training/training', transform=data_transform)
-val_dataset = datasets.ImageFolder(root='F:/malou/monkey/validation/validation', transform=data_transform)
+train_dataset = datasets.ImageFolder(root='D:/pycharm/malou-recognition/monkey/training/training', transform=data_transform)
+val_dataset = datasets.ImageFolder(root='D:/pycharm/malou-recognition/monkey/validation/validation', transform=data_transform)
 
 # 构建 DataLoader
 batch_size = 32
