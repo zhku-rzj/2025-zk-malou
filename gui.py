@@ -4,15 +4,15 @@ from PIL import Image, ImageTk
 import torch
 from torchvision import transforms
 from model import build_model
-from dataset import class_names, data_transform
+from dataset import class_names, data_transform, val_dataset
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 import pandas as pd
 import seaborn as sns
 import numpy as np
-from sklearn.metrics import classification_report
+from sklearn.metrics import classification_report, confusion_matrix
+from torch.utils.data import DataLoader
 
-import matplotlib.pyplot as plt
 plt.rcParams['font.sans-serif'] = ['SimHei']
 plt.rcParams['axes.unicode_minus'] = False
 
@@ -96,33 +96,58 @@ class MonkeyRecognitionApp:
         self.analysis_notebook.add(self.loss_frame, text="训练曲线")
 
     def load_analysis_data(self):
-        """加载分析数据并更新各标签页"""
-        # 这里应该是从您的评估结果中加载实际数据
-        # 以下是示例数据，您需要替换为实际评估结果
+        """加载实际分析数据"""
+        # 获取真实预测结果
+        val_loader = DataLoader(val_dataset, batch_size=32, shuffle=False)
 
-        # 示例混淆矩阵数据
-        self.confusion_matrix = np.random.randint(0, 50, size=(len(class_names), len(class_names)))
+        # 存储真实标签和预测标签
+        all_labels = []
+        all_preds = []
+        misclassified_samples = []
 
-        # 示例分类报告
+        # 存储训练历史（实际应从训练日志中读取）
+        self.training_history = {
+            "train_loss": [],  # 实际应从训练日志获取
+            "val_acc": []  # 实际应从训练日志获取
+        }
+
+        # 进行预测
+        self.model.eval()
+        with torch.no_grad():
+            for images, labels in val_loader:
+                images = images.to(self.device)
+                labels = labels.to(self.device)
+
+                outputs = self.model(images)
+                _, preds = torch.max(outputs, 1)
+                probs = torch.nn.functional.softmax(outputs, dim=1)
+                confidences, _ = torch.max(probs, 1)
+
+                # 记录错误分类样本
+                for i in range(len(labels)):
+                    if preds[i] != labels[i]:
+                        misclassified_samples.append({
+                            "image": val_dataset.samples[i][0],  # 图像路径
+                            "true": class_names[labels[i].item()],
+                            "predicted": class_names[preds[i].item()],
+                            "confidence": confidences[i].item()
+                        })
+
+                all_labels.extend(labels.cpu().numpy())
+                all_preds.extend(preds.cpu().numpy())
+
+        # 生成混淆矩阵
+        self.confusion_matrix = confusion_matrix(all_labels, all_preds)
+
+        # 生成分类报告
         self.classification_report = classification_report(
-            np.random.randint(0, len(class_names), 100),
-            np.random.randint(0, len(class_names), 100),
+            all_labels, all_preds,
             target_names=class_names,
             output_dict=True
         )
 
-        # 示例错误分类数据
-        self.misclassified_samples = [
-            {"image": "sample1.jpg", "true": "A", "predicted": "B", "confidence": 0.78},
-            {"image": "sample2.jpg", "true": "B", "predicted": "C", "confidence": 0.65},
-            {"image": "sample3.jpg", "true": "C", "predicted": "A", "confidence": 0.82}
-        ]
-
-        # 示例训练历史
-        self.training_history = {
-            "train_loss": [1.5, 1.2, 0.9, 0.7, 0.5, 0.4, 0.3, 0.25, 0.2, 0.18],
-            "val_acc": [0.6, 0.7, 0.75, 0.78, 0.82, 0.85, 0.87, 0.88, 0.89, 0.9]
-        }
+        # 存储错误分类样本
+        self.misclassified_samples = misclassified_samples[:20]  # 只显示前20个错误样本
 
         # 更新各标签页
         self.update_confusion_matrix()
@@ -132,11 +157,9 @@ class MonkeyRecognitionApp:
 
     def update_confusion_matrix(self):
         """更新混淆矩阵标签页"""
-        # 清除旧内容
         for widget in self.cm_frame.winfo_children():
             widget.destroy()
 
-        # 创建新图表
         fig, ax = plt.subplots(figsize=(8, 6))
         sns.heatmap(
             self.confusion_matrix,
@@ -151,7 +174,6 @@ class MonkeyRecognitionApp:
         ax.set_ylabel("真实标签")
         ax.set_title("混淆矩阵")
 
-        # 将图表嵌入到Tkinter
         canvas = FigureCanvasTkAgg(fig, master=self.cm_frame)
         canvas.draw()
         canvas.get_tk_widget().pack(fill=tk.BOTH, expand=True)
@@ -161,7 +183,6 @@ class MonkeyRecognitionApp:
         for widget in self.metrics_frame.winfo_children():
             widget.destroy()
 
-        # 创建表格显示指标
         tree = ttk.Treeview(self.metrics_frame, columns=("class", "precision", "recall", "f1", "support"),
                             show="headings")
         tree.heading("class", text="类别")
@@ -176,7 +197,7 @@ class MonkeyRecognitionApp:
                 f"{self.classification_report[cls]['precision']:.2f}",
                 f"{self.classification_report[cls]['recall']:.2f}",
                 f"{self.classification_report[cls]['f1-score']:.2f}",
-                self.classification_report[cls]['support']
+                int(self.classification_report[cls]['support'])
             ))
 
         # 添加总体指标
@@ -185,7 +206,7 @@ class MonkeyRecognitionApp:
             f"{self.classification_report['macro avg']['precision']:.2f}",
             f"{self.classification_report['macro avg']['recall']:.2f}",
             f"{self.classification_report['macro avg']['f1-score']:.2f}",
-            self.classification_report['macro avg']['support']
+            int(self.classification_report['macro avg']['support'])
         ))
 
         tree.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
@@ -195,7 +216,6 @@ class MonkeyRecognitionApp:
         for widget in self.errors_frame.winfo_children():
             widget.destroy()
 
-        # 创建错误分类表格
         tree = ttk.Treeview(self.errors_frame, columns=("image", "true", "predicted", "confidence"), show="headings")
         tree.heading("image", text="图像")
         tree.heading("true", text="真实标签")
@@ -203,8 +223,10 @@ class MonkeyRecognitionApp:
         tree.heading("confidence", text="置信度")
 
         for error in self.misclassified_samples:
+            # 只显示文件名而非完整路径
+            filename = error["image"].split("/")[-1]
             tree.insert("", tk.END, values=(
-                error["image"],
+                filename,
                 error["true"],
                 error["predicted"],
                 f"{error['confidence']:.2f}"
@@ -216,6 +238,13 @@ class MonkeyRecognitionApp:
         """更新训练曲线标签页"""
         for widget in self.loss_frame.winfo_children():
             widget.destroy()
+
+        # 实际应用中应从训练日志读取这些数据
+        if not self.training_history["train_loss"]:
+            # 如果没有真实数据，显示提示信息
+            label = ttk.Label(self.loss_frame, text="训练历史数据未记录", font=("Arial", 12))
+            label.pack(pady=50)
+            return
 
         fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(8, 8))
 
