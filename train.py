@@ -19,9 +19,9 @@ class TrainingConfig:
         self.num_epochs = 20
         self.batch_size = 32
         self.learning_rate = 0.001
-        self.patience = 5  # 早停耐心值
+        self.patience = 8  # 早停耐心值
         self.model_save_path = 'best_model.pth'
-        self.history_save_path = 'training_history.pth'
+        self.history_save_path = 'train_history.pth'  # 修改为train_history.pth
 
 
 # 训练器类
@@ -56,7 +56,8 @@ class MonkeyTrainer:
             'val_loss': [],
             'misclassified': [],
             'confusion_matrix': None,
-            'classification_report': None
+            'classification_report_str': None,  # 改为存储字符串格式的报告
+            'classification_report_dict': None  # 同时保留字典格式
         }
 
         # 早停相关
@@ -146,10 +147,19 @@ class MonkeyTrainer:
         # 只在最后一个epoch计算完整评估指标
         if epoch == self.config.num_epochs - 1 or self.early_stop:
             self.history['confusion_matrix'] = confusion_matrix(all_labels, all_preds)
-            self.history['classification_report'] = classification_report(
+
+            # 保存两种格式的分类报告
+            self.history['classification_report_str'] = classification_report(
                 all_labels, all_preds,
                 target_names=class_names,
-                output_dict=True
+                output_dict=False,
+                digits=4
+            )
+            self.history['classification_report_dict'] = classification_report(
+                all_labels, all_preds,
+                target_names=class_names,
+                output_dict=True,
+                digits=4
             )
 
         # 学习率调整
@@ -191,15 +201,9 @@ class MonkeyTrainer:
         print(f"[INFO] Training history saved to {self.config.history_save_path}")
 
         # 打印最终评估结果
-        if self.history['classification_report']:
+        if self.history['classification_report_str']:
             print("\nClassification Report:")
-            print(classification_report(
-                None,
-                target_names=class_names,
-                output_dict=False,
-                digits=4,
-                labels=list(range(len(class_names)))
-            ))
+            print(self.history['classification_report_str'])
 
 
 # 主函数

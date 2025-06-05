@@ -29,6 +29,9 @@ class MonkeyRecognitionApp:
         self.model.load_state_dict(torch.load('best_model.pth'))
         self.model.eval()
 
+        # 加载训练历史
+        self.training_history = torch.load('training_history.pth')
+
         # 创建主框架
         self.main_frame = ttk.Frame(root)
         self.main_frame.pack(fill=tk.BOTH, expand=True)
@@ -104,12 +107,6 @@ class MonkeyRecognitionApp:
         all_labels = []
         all_preds = []
         misclassified_samples = []
-
-        # 存储训练历史（实际应从训练日志中读取）
-        self.training_history = {
-            "train_loss": [],  # 实际应从训练日志获取
-            "val_acc": []  # 实际应从训练日志获取
-        }
 
         # 进行预测
         self.model.eval()
@@ -239,28 +236,28 @@ class MonkeyRecognitionApp:
         for widget in self.loss_frame.winfo_children():
             widget.destroy()
 
-        # 实际应用中应从训练日志读取这些数据
-        if not self.training_history["train_loss"]:
-            # 如果没有真实数据，显示提示信息
-            label = ttk.Label(self.loss_frame, text="训练历史数据未记录", font=("Arial", 12))
+        # 检查是否有训练历史数据
+        if not self.training_history:
+            label = ttk.Label(self.loss_frame, text="训练历史数据未找到", font=("Arial", 12))
             label.pack(pady=50)
             return
 
         fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(8, 8))
 
         # 训练损失曲线
-        ax1.plot(self.training_history["train_loss"], label="训练损失")
+        ax1.plot(self.training_history['train_loss'], label="训练损失")
         ax1.set_title("训练损失曲线")
         ax1.set_xlabel("Epoch")
         ax1.set_ylabel("Loss")
         ax1.legend()
 
         # 验证准确率曲线
-        ax2.plot(self.training_history["val_acc"], label="验证准确率", color="orange")
-        ax2.set_title("验证准确率曲线")
-        ax2.set_xlabel("Epoch")
-        ax2.set_ylabel("Accuracy")
-        ax2.legend()
+        if 'val_acc' in self.training_history:
+            ax2.plot(self.training_history['val_acc'], label="验证准确率", color="orange")
+            ax2.set_title("验证准确率曲线")
+            ax2.set_xlabel("Epoch")
+            ax2.set_ylabel("Accuracy")
+            ax2.legend()
 
         plt.tight_layout()
 
