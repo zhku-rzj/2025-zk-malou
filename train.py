@@ -196,11 +196,11 @@ class MonkeyTrainer:
             if self.early_stop:
                 break
 
-        # 保存训练历史
+        # 保存训练历史 11
         torch.save(self.history, self.config.history_save_path)
         print(f"[INFO] Training history saved to {self.config.history_save_path}")
 
-        # 打印最终评估结果
+        # 打印最终评估结果 11
         if self.history['classification_report_str']:
             print("\nClassification Report:")
             print(self.history['classification_report_str'])

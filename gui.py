@@ -244,14 +244,14 @@ class MonkeyRecognitionApp:
 
         fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(8, 8))
 
-        # 训练损失曲线
+        # 训练损失曲线 11
         ax1.plot(self.training_history['train_loss'], label="训练损失")
         ax1.set_title("训练损失曲线")
         ax1.set_xlabel("Epoch")
         ax1.set_ylabel("Loss")
         ax1.legend()
 
-        # 验证准确率曲线
+        # 验证准确率曲线 11
         if 'val_acc' in self.training_history:
             ax2.plot(self.training_history['val_acc'], label="验证准确率", color="orange")
             ax2.set_title("验证准确率曲线")
