@@ -21,7 +21,7 @@ class TrainingConfig:
         self.learning_rate = 0.001
         self.patience = 8  # 早停耐心值
         self.model_save_path = 'best_model.pth'
-        self.history_save_path = 'train_history.pth'  # 修改为train_history.pth
+        self.history_save_path = 'train_history.pth'
 
 
 # 训练器类
