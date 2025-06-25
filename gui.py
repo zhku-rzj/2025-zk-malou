@@ -1,3 +1,4 @@
+import json
 import tkinter as tk
 from tkinter import ttk, filedialog
 from PIL import Image, ImageTk
@@ -82,6 +83,10 @@ class MonkeyRecognitionApp:
         self.analysis_notebook = ttk.Notebook(self.right_frame)
         self.analysis_notebook.pack(fill=tk.BOTH, expand=True)
 
+        # 数据集分布标签页
+        self.dist_frame = ttk.Frame(self.analysis_notebook)
+        self.analysis_notebook.add(self.dist_frame, text="数据集分布")
+
         # 混淆矩阵标签页
         self.cm_frame = ttk.Frame(self.analysis_notebook)
         self.analysis_notebook.add(self.cm_frame, text="混淆矩阵")
@@ -97,6 +102,27 @@ class MonkeyRecognitionApp:
         # 损失曲线标签页
         self.loss_frame = ttk.Frame(self.analysis_notebook)
         self.analysis_notebook.add(self.loss_frame, text="训练曲线")
+
+        # 特征分布标签页
+        self.feature_frame = ttk.Frame(self.analysis_notebook)
+        self.analysis_notebook.add(self.feature_frame, text="特征分布")
+
+    def extract_features(self, x):
+        """从ResNet模型中提取特征"""
+        # 使用模型的前几层作为特征提取器
+        x = self.model.conv1(x)
+        x = self.model.bn1(x)
+        x = self.model.relu(x)
+        x = self.model.maxpool(x)
+
+        x = self.model.layer1(x)
+        x = self.model.layer2(x)
+        x = self.model.layer3(x)
+        x = self.model.layer4(x)
+
+        x = self.model.avgpool(x)
+        x = torch.flatten(x, 1)
+        return x
 
     def load_analysis_data(self):
         """加载实际分析数据"""
@@ -147,10 +173,119 @@ class MonkeyRecognitionApp:
         self.misclassified_samples = misclassified_samples[:20]  # 只显示前20个错误样本
 
         # 更新各标签页
+        self.update_dataset_distribution()
         self.update_confusion_matrix()
         self.update_metrics()
         self.update_errors()
         self.update_loss_curve()
+        self.update_feature_distribution()
+
+    def update_dataset_distribution(self):
+        """更新数据集分布标签页"""
+        for widget in self.dist_frame.winfo_children():
+            widget.destroy()
+
+        # 检查训练历史是否存在
+        if not hasattr(self, 'training_history'):
+            label = ttk.Label(self.dist_frame,
+                              text="训练历史数据未加载成功",
+                              font=("Arial", 12))
+            label.pack(pady=50)
+            return
+
+        # 尝试从不同位置获取统计信息
+        dataset_stats = None
+
+        # 位置1：训练历史中
+        if 'dataset_stats' in self.training_history:
+            dataset_stats = self.training_history['dataset_stats']
+        # 位置2：单独JSON文件
+        else:
+            try:
+                with open('dataset_stats.json', 'r') as f:
+                    dataset_stats = json.load(f)
+            except FileNotFoundError:
+                pass
+
+        if not dataset_stats:
+            label = ttk.Label(self.dist_frame,
+                              text="数据集统计信息未找到\n请确保已完成训练并生成统计信息",
+                              font=("Arial", 12))
+            label.pack(pady=50)
+            return
+
+        # 获取统计信息
+        try:
+            train_dist = dataset_stats['train_distribution']
+            val_dist = dataset_stats['val_distribution']
+            class_names = dataset_stats['class_names']
+
+            # 创建图表
+            fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 6))
+
+            ax1.bar(class_names, [train_dist[cls] for cls in class_names], color='skyblue')
+            ax1.set_title('训练集类别分布')
+            ax1.tick_params(axis='x', rotation=45)
+
+            ax2.bar(class_names, [val_dist[cls] for cls in class_names], color='lightgreen')
+            ax2.set_title('验证集类别分布')
+            ax2.tick_params(axis='x', rotation=45)
+
+            plt.tight_layout()
+
+            canvas = FigureCanvasTkAgg(fig, master=self.dist_frame)
+            canvas.draw()
+            canvas.get_tk_widget().pack(fill=tk.BOTH, expand=True)
+
+        except KeyError as e:
+            label = ttk.Label(self.dist_frame,
+                              text=f"统计信息格式错误: {str(e)}",
+                              font=("Arial", 12))
+            label.pack(pady=50)
+
+    def update_feature_distribution(self):
+        """更新特征分布标签页"""
+        for widget in self.feature_frame.winfo_children():
+            widget.destroy()
+
+        # 随机选择一些样本提取特征
+        num_samples = min(100, len(val_dataset))  # 不超过数据集大小
+        indices = np.random.choice(len(val_dataset), num_samples, replace=False)
+        features = []
+        labels = []
+
+        self.model.eval()
+        with torch.no_grad():
+            for i in indices:
+                image, label = val_dataset[i]
+                image = image.unsqueeze(0).to(self.device)
+                feature = self.extract_features(image)  # 使用修改后的特征提取方法
+                features.append(feature.cpu().numpy().flatten())
+                labels.append(label)
+
+        features = np.array(features)
+        labels = np.array(labels)
+
+        # PCA降维可视化
+        from sklearn.decomposition import PCA
+        pca = PCA(n_components=2)
+        features_2d = pca.fit_transform(features)
+
+        fig, ax = plt.subplots(figsize=(8, 6))
+        scatter = ax.scatter(features_2d[:, 0], features_2d[:, 1], c=labels, cmap='viridis', alpha=0.6)
+
+        # 创建图例
+        legend1 = ax.legend(*scatter.legend_elements(), title="类别")
+        ax.add_artist(legend1)
+
+        ax.set_title('样本特征分布 (PCA降维)')
+        ax.set_xlabel('主成分1')
+        ax.set_ylabel('主成分2')
+        plt.tight_layout()
+
+        canvas = FigureCanvasTkAgg(fig, master=self.feature_frame)
+        canvas.draw()
+        canvas.get_tk_widget().pack(fill=tk.BOTH, expand=True)
 
     def update_confusion_matrix(self):
         """更新混淆矩阵标签页"""
